@@ -1,0 +1,29 @@
+name: Validate public API
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check document and compatibility
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          sha256sum openapi.yaml | diff - openapi.yaml.sha256
+          curl -fsSL https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/oasdiff.tar.gz"
+          echo "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
+          "$RUNNER_TEMP/oasdiff" validate openapi.yaml --fail-on ERR
+          if git cat-file -e "$BASE:openapi.yaml" 2>/dev/null; then
+            git show "$BASE:openapi.yaml" > "$RUNNER_TEMP/base.yaml"
+            "$RUNNER_TEMP/oasdiff" breaking "$RUNNER_TEMP/base.yaml" openapi.yaml --fail-on ERR
+          fi
