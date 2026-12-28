@@ -1530,6 +1530,43 @@ components:
       title: EncryptionKey
       additionalProperties: false
       description: The public keyset that sent secrets are encrypted to.
+    teleonomy.credentials.v1.Event:
+      type: object
+      properties:
+        type:
+          type: string
+          title: type
+          description: |-
+            What changed: `oauth.refresh_refused` (the provider refused the refresh),
+             `oauth.refresh_failed` (a refresh failed for a reason retrying may
+             change), `oauth.reauthorization_required` (the version cannot work again
+             without a new consent) or `oauth.recovered`. More types may be added:
+             accept one you do not know.
+          readOnly: true
+        reason:
+          type: string
+          title: reason
+          description: |-
+            A short code for why: `invalid_grant` or `invalid_client` (refused),
+             `provider_unavailable` (failed), `expired` or `unavailable`
+             (reauthorization required), `refreshed` or `reauthorized` (recovered).
+             More reasons may be added: accept one you do not know.
+          readOnly: true
+        version:
+          type: string
+          title: version
+          description: |-
+            The version it is about,
+             `projects/{project}/credentials/{credential}/versions/{version}`.
+          readOnly: true
+        occurTime:
+          title: occur_time
+          description: When the health changed.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: Event
+      additionalProperties: false
+      description: A change in the health of a credential's OAuth version.
     teleonomy.credentials.v1.ListCredentialsResponse:
       type: object
       properties:
@@ -1542,6 +1579,20 @@ components:
           type: string
           title: next_page_token
       title: ListCredentialsResponse
+      additionalProperties: false
+    teleonomy.credentials.v1.ListEventsResponse:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/teleonomy.credentials.v1.Event'
+          title: events
+          description: The latest first.
+        nextPageToken:
+          type: string
+          title: next_page_token
+      title: ListEventsResponse
       additionalProperties: false
     teleonomy.credentials.v1.ListProvidersResponse:
       type: object
@@ -4353,6 +4404,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/teleonomy.credentials.v1.Credential'
+  /v1/projects/{project}/credentials/{credential}/events:
+    get:
+      tags:
+        - CredentialService
+      summary: List events
+      description: |-
+        ListEvents returns the changes in the health of a credential's OAuth
+         versions in the last 7 days, the latest first, at most the latest 1000.
+      operationId: teleonomy.credentials.v1.CredentialService.ListEvents
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: credential
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: pageSize
+          in: query
+          description: (OPTIONAL) At most this many; 50 if 0, at most 1000.
+          required: false
+          schema:
+            type: integer
+            title: page_size
+            format: int32
+        - name: pageToken
+          in: query
+          description: '(OPTIONAL) '
+          required: false
+          schema:
+            type: string
+            title: page_token
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/teleonomy.credentials.v1.ListEventsResponse'
   /v1/projects/{project}/credentials/{credential}/oauthClient:
     get:
       tags:
@@ -4924,8 +5023,10 @@ paths:
           in: query
           description: |-
             value for a variable, encrypted_value for a secret, or "*" for either.
-             Empty replaces the value that is set. key and secret cannot be
-             updated (IMMUTABLE_FIELD).
+             Empty replaces the value that is set; if none is set, nothing changes
+             and the answer is the variable as it is. To empty a variable's value,
+             name value here and leave it empty. key and secret cannot be updated
+             (IMMUTABLE_FIELD).
           required: false
           schema:
             type: string
@@ -5580,7 +5681,11 @@ paths:
             type: string
         - name: updateMask
           in: query
-          description: Only "statements" may be updated; empty or unset means all.
+          description: |-
+            Only "statements" may be updated. Empty or unset replaces the statements
+             with those that are set; if none is set, nothing changes and the answer
+             is the access as it is. To remove every statement, name statements here
+             and leave it empty.
           required: false
           schema:
             type: string
@@ -7310,8 +7415,9 @@ paths:
         - name: updateMask
           in: query
           description: |-
-            rules, dns_allowed_hosts or "*". Empty is the fields that the policy has,
-             and rules if it has none of them.
+            rules, dns_allowed_hosts or "*". Empty is the fields that the policy has;
+             if it has none of them, nothing changes and the answer is the policy as
+             it is. To remove every rule, name rules here and leave it empty.
           required: false
           schema:
             type: string
